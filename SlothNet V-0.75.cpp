@@ -24,7 +24,7 @@ code more relatable and less intimidating.)
 */
 
 //The current version trains for pneumonia detection using chest X-rays, but can be modified very easily by changing a few variables.
-
+//1 is norm, 2 is pn.
 //Random number generator for initializing weights and biases
 std::random_device seed;
 std::mt19937 rng(seed());
@@ -59,6 +59,28 @@ int image_x_dim = 128;
 
 int final_class_number = 2; //number of classes for classification (e.g., pneumonia vs. normal)
 
+
+//function to determine which class the input images belong to based on name in training data folder (Non-class function because it runs before class initialization)
+void determine_number_of_classes () {
+  uint class_number;
+  std::cout << "Maximum of twenty classes. Enter the number of classes you wish to use." << std::endl;
+  std::cin >> class_number;
+  if (class_number > 20) {
+    std::cerr << "Error: Maximum of twenty classes allowed." << std::endl;
+    return;
+  }
+
+  final_class_number = class_number;
+  class_names.resize(class_number);
+
+  std::cout << "enter the names of classes, one at a time." << std::endl;
+  for (int i = 0; i < class_number; i++) {
+    std::cout << "Class " << (i + 1) << ": ";
+    std::cin >> class_names[i];
+  }
+  return;
+}
+
 //class definition for the Convolutional Neural Network (CNN)
 class CNN {
   /**ordinarily, some data would be private, but for the sake of this educational example,
@@ -78,27 +100,6 @@ class CNN {
   //inline function for the Rectified Linear Unit (ReLU) activation function for nonlinear transformation
   inline double ReLU (double multipliedValue) {
     return (multipliedValue > 0) ? multipliedValue : 0.0;
-  }
-
-  //function to determine which class the input images belong to based on name in training data folder
-  void determine_number_of_classes () {
-    uint class_number;
-    std::cout << "Maximum of twenty classes. Enter the number of classes you wish to use." << std::endl;
-    std::cin >> class_number;
-    if (class_number > 20) {
-      std::cerr << "Error: Maximum of twenty classes allowed." << std::endl;
-      return;
-    }
-
-    final_class_number = class_number;
-    class_names.resize(class_number);
-
-    std::cout << "enter the names of classes, one at a time." << std::endl;
-    for (int i = 0; i < class_number; i++) {
-      std::cout << "Class " << (i + 1) << ": ";
-      std::cin >> class_names[i];
-    }
-    return;
   }
 
   int determine_correct_class_index (std::string folder_name) {
@@ -194,7 +195,7 @@ class CNN {
     }
     else {
       //for(int layer_number = 0; layer_number < thingamabob.size(); layer_number++) {
-        for (int no_of_filter = 0; no_of_filter < thingamabob/**[layer_number]**/.size(); no_of_filter++) {
+        for (int no_of_filter = 0; no_of_filter < thingamabob.size(); no_of_filter++) {
           int output_width = input_maps[0][0].size() - kernel_size_x + 1;
           int output_height = input_maps[0].size() - kernel_size_y + 1;
           for (int pixel_y = 0; pixel_y < output_height; pixel_y++) {
@@ -205,7 +206,7 @@ class CNN {
                   for (int col = 0; col < kernel_size_x; col++) {
                     
                     sum += thingamabob[no_of_filter][no_of_channel][row][col] * input_maps[no_of_channel][pixel_y + row][pixel_x + col];
-                  } //work on putting the darn thing in the matrix
+                  }
                 }
               }
               sum = ReLU(sum);
@@ -272,12 +273,12 @@ class CNN {
          for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
            for (int row = 0; row < kernel_size_x; row++) {
             for (int col = 0; col < kernel_size_y; col++) {
-               if (!(file << filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col] << "\n")) {
-                 return false;
-               }
-             }
-           }
-         }
+              if (!(file << filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col] << "\n")) {
+                return false;
+              }
+            }
+          }
+        }
       }
     }
 
@@ -321,12 +322,12 @@ class CNN {
            for (int row = 0; row < kernel_size_x; row++) {
              filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row].resize(kernel_size_y);
             for (int col = 0; col < kernel_size_y; col++) {
-               if (!(file >> filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col])) {
-                 return false;
-               }
-             }
-           }
-         }
+              if (!(file >> filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col])) {
+                return false;
+              }
+            }
+          }
+        }
       }
     }
 
@@ -376,6 +377,8 @@ class CNN {
 
     return loss;
   }
+
+
 
   //constructor for the CNN class, initializing filters, biases, input maps, and temporary maps for pooling
   CNN () {
@@ -465,15 +468,67 @@ class CNN {
     }
 
   }
+
+  //backpropagation function for training the CNN
+  double backprop (Matrix classifier_weights, std::vector<std::vector<Matrix>> &input, std::vector<double> &target, std::vector<double> error) {
+    std::vector<double> feature_gradients;
+    feature_gradients.resize(input.back().size());
+    error.resize(final_class_number);
+
+    for (int class_index = 0; class_index < final_class_number; class_index++) {
+      for (int feature = 0; feature < number_of_kernels_or_whatever_per_layer.back(); feature++) {
+        feature_gradients[feature] += error[class_index] * classifier_weights[class_index][feature];
+      }
+    }
+    
+    //layers are backwards counted
+    std::vector<std::vector<Matrix>> gradients;
+    gradients.resize(number_of_kernels_or_whatever_per_layer.size());
+    for (int layer = number_of_kernels_or_whatever_per_layer.size() - 1; layer >= 0; layer--) {
+      gradients[layer].resize(number_of_kernels_or_whatever_per_layer[layer]);
+      
+      for (int feature = 0; feature < number_of_kernels_or_whatever_per_layer[layer]; feature++) {
+        gradients[layer][feature].resize(input[layer + 1][feature].size());
+        
+        for (int row = 0; row < input[layer + 1][feature].size(); row++) {
+          gradients[layer][feature][row].resize(input[layer + 1][feature][row].size());
+          
+          for (int col = 0; col < input[layer + 1][feature][row].size(); col++) {          
+            
+            if (layer == number_of_kernels_or_whatever_per_layer.size() - 1) {
+              gradients[layer][feature][row][col] = feature_gradients[feature] / (input[layer + 1][feature].size() * input[layer + 1][feature][row].size());
+            }
+
+            if (input[layer + 1][feature][row][col] < 0) {
+              gradients[layer][feature][row][col] = 0.0;
+            }
+
+            if (layer != number_of_kernels_or_whatever_per_layer.size() - 1) {
+
+              
+
+              if (layer == second_pool_after_conv_slot || layer == pool_after_conv_slot) {}
+            }
+
+          }
+        }
+      }
+    }
+
+    for (int layer = 0; layer < number_of_kernels_or_whatever_per_layer.size(); layer++) {
+      
+    }
+  }
 };
 
 //finally, the main function to run the CNN
-int main() {
+int main() {  
+  determine_number_of_classes();
+
   CNN cnn;
   std::vector<double> features;
 
-  cnn.determine_number_of_classes();
-
+  std::cout << "" <<std::endl;
   std::string train;
   std::cout << "Do you want to train SlothNet-V1.0 on generated weights or use pre-generated weights? (Enter 'train' or 'use'): ";
   std::getline(std::cin, train);
@@ -542,7 +597,6 @@ int main() {
     std::string folder_path;
     std::cout << "Enter the path to the folder containing images: ";
     std::getline(std::cin, folder_path);
-    //TODO: Implement folder processing logic here
 
     std::string use_or_generate;
     std::cout << "Do you want to use existing weights and biases or generate new ones? (use/generate): ";
